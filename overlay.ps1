@@ -49,6 +49,7 @@ public static class Win {
       <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="0,0,0,6"/>
       <TextBlock x:Name="Status" Foreground="#AAAAAA" FontSize="12"/>
       <StackPanel x:Name="List"/>
+      <TextBlock x:Name="More" Foreground="#87CEEB" FontSize="12" Visibility="Collapsed"/>
     </StackPanel>
   </Border>
 </Window>
@@ -157,8 +158,16 @@ $tray.Visible = $true
 $tabBar = $win.FindName('Tabs')
 $script:current = $allTab
 $script:lastTab = $otherTab
-$history = New-Object 'System.Collections.Generic.List[object]'
 $unread = @{}
+# 탭마다 따로 보관한다 (거래 채팅이 많아도 클랜 채팅이 밀려나지 않게). 탭당 200건
+$keep = 200; $page = 8
+$history = @{}; foreach ($name in $tabNames) { $history[$name] = New-Object 'System.Collections.Generic.List[object]' }
+$script:seq = 0; $script:offset = 0; $script:lastItem = $null; $script:dirty = $false
+$more = $win.FindName('More')
+# 귓속말·클랜은 껐다 켜도 남도록 이 PC에 저장한다 (다른 탭은 저장하지 않음)
+$historyFile = Join-Path $dataDir 'history.json'
+$savedTabs = 1, 4
+$seen = New-Object 'System.Collections.Generic.HashSet[string]'
 
 function New-Line([string]$text) {
     $t = New-Object Windows.Controls.TextBlock
@@ -168,10 +177,24 @@ function New-Line([string]$text) {
     $t
 }
 
+function Get-Items {
+    if ($script:current -ne $allTab) { return $history[$script:current].ToArray() }
+    $history.Values | ForEach-Object { $_.ToArray() } | Sort-Object Seq
+}
+
 function Update-View {
     $list.Children.Clear()
-    $lines = @($history | Where-Object { $script:current -eq $allTab -or $_.Tab -eq $script:current })
-    foreach ($item in ($lines | Select-Object -Last 12)) { [void]$list.Children.Add((New-Line $item.Text)) }
+    $items = @(Get-Items)
+    $script:offset = [Math]::Max(0, [Math]::Min($script:offset, $items.Count - $page))
+    $last = $items.Count - 1 - $script:offset
+    if ($last -ge 0) {
+        foreach ($item in $items[[Math]::Max(0, $last - $page + 1)..$last]) {
+            [void]$list.Children.Add((New-Line $item.Text))
+            if ($item.Translation) { [void]$list.Children.Add((New-Line $item.Translation)) }
+        }
+    }
+    $more.Visibility = if ($script:offset) { 'Visible' } else { 'Collapsed' }
+    $more.Text = if ($ko) { "▼ 아래에 $($script:offset)건 (휠을 내리면 최신)" } else { "▼ $($script:offset) newer (scroll down)" }
     foreach ($b in $tabBar.Children) {
         $name = [string]$b.Tag
         $b.Child.Text = if ($unread[$name]) { "$name ($($unread[$name]))" } else { $name }
@@ -179,15 +202,71 @@ function Update-View {
     }
 }
 
-# 번역 줄(들여쓰기)은 바로 앞 채팅의 탭에 붙는다
-function Add-Line([string]$text) {
-    if ($text -match '^\[(.+?)\] ') {
-        $script:lastTab = $Matches[1]
-        if ($script:current -ne $allTab -and $script:current -ne $script:lastTab) { $unread[$script:lastTab]++ }
-    }
-    $history.Add([pscustomobject]@{ Tab = $script:lastTab; Text = $text })
-    if ($history.Count -gt 500) { $history.RemoveAt(0) }
+function Add-Item([string]$tab, [string]$text, [string]$translation) {
+    $item = [pscustomobject]@{ Seq = ++$script:seq; Tab = $tab; Text = $text; Translation = $translation }
+    $history[$tab].Add($item)
+    if ($history[$tab].Count -gt $keep) { $history[$tab].RemoveAt(0) }
+    $item
 }
+
+# 번역 줄(들여쓰기)은 바로 앞 채팅에 붙는다
+function Add-Line([string]$text) {
+    if ($text -match '^\[(.+?)\] (.*)$') {
+        $tab = $Matches[1]; $body = $Matches[2]
+        if (-not $history.ContainsKey($tab)) { $tab = $otherTab }
+        # 저장해 둔 채팅이 메모리에서 다시 잡히면 건너뛴다
+        if (-not $seen.Add("$($tabNames.IndexOf($tab))|$body")) { $script:lastItem = $null; return }
+        $script:lastItem = Add-Item $tab $text ''
+        if ($script:current -ne $allTab -and $script:current -ne $tab) { $unread[$tab]++ }
+        elseif ($script:offset) { $script:offset++ }   # 지난 채팅을 보는 중이면 화면을 고정
+        if ($tabNames.IndexOf($tab) -in $savedTabs) { $script:dirty = $true }
+    }
+    elseif ($script:lastItem) {
+        $script:lastItem.Translation = $text
+        if ($tabNames.IndexOf($script:lastItem.Tab) -in $savedTabs) { $script:dirty = $true }
+    }
+}
+
+function Save-History {
+    if ($Shot -or -not $script:dirty) { return }
+    $script:dirty = $false
+    try {
+        $rows = @(foreach ($i in $savedTabs) {
+            foreach ($item in $history[$tabNames[$i]]) {
+                @{ Seq = $item.Seq; Tab = $i; Body = $item.Text.Substring($item.Text.IndexOf('] ') + 2); Translation = $item.Translation }
+            }
+        }) | Sort-Object { $_.Seq }
+        ConvertTo-Json -InputObject @($rows) -Compress | Set-Content $historyFile -Encoding UTF8
+    } catch { Write-Log "history save failed: $($_.Exception.Message)" }
+}
+
+if (Test-Path $historyFile) {
+    try {
+        $rows = Get-Content $historyFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($row in $rows) {
+            if ($row.Tab -notin $savedTabs -or -not $seen.Add("$($row.Tab)|$($row.Body)")) { continue }
+            $tab = $tabNames[$row.Tab]
+            [void](Add-Item $tab "[$tab] $($row.Body)" $row.Translation)
+        }
+    } catch { Write-Log "history load failed: $($_.Exception.Message)" }
+}
+
+# 마우스 휠: 위로 올리면 지난 채팅 (위치 고정 중에는 동작하지 않음)
+$win.Add_MouseWheel({
+    param($sender, $e)
+    $script:offset += [Math]::Sign($e.Delta)
+    Update-View
+    $e.Handled = $true
+})
+
+$clear = New-Object Windows.Forms.ToolStripMenuItem $(if ($ko) { '저장된 채팅 기록 지우기' } else { 'Delete saved chat history' })
+$clear.Add_Click({
+    foreach ($items in $history.Values) { $items.Clear() }
+    $unread.Clear(); $script:offset = 0; $script:lastItem = $null; $script:dirty = $false
+    Remove-Item $historyFile -ErrorAction SilentlyContinue
+    Update-View
+})
+$menu.Items.Insert($menu.Items.Count - 1, $clear)
 
 foreach ($name in $tabNames) {
     $b = New-Object Windows.Controls.Border
@@ -198,6 +277,7 @@ foreach ($name in $tabNames) {
     $b.Add_MouseLeftButtonDown({
         param($sender, $e)
         $script:current = [string]$sender.Tag
+        $script:offset = 0
         $unread.Remove($script:current)
         if ($script:current -eq $allTab) { $unread.Clear() }
         Update-View
@@ -225,12 +305,12 @@ $timer.Add_Tick({
             if ("$line" -eq '#scan') {
                 # 전체 검사가 한 번 끝날 때마다 온다. 이 시각이 바뀌면 정상 동작 중
                 $time = Get-Date -Format HH:mm:ss
-                $count = @($history | Where-Object { -not $_.Text.StartsWith('    ') }).Count
+                $count = ($history.Values | Measure-Object -Property Count -Sum).Sum
                 $status.Text = if ($ko) { "감시 중 · 마지막 검사 $time · 채팅 ${count}건" } else { "Watching · last scan $time · $count messages" }
             }
             else { Add-Line "$line"; $changed = $true }
         }
-        if ($changed) { Update-View }
+        if ($changed) { Update-View; Save-History }
     }
     if ($job.IsCompleted -and -not $script:stopped) {
         $script:stopped = $true
@@ -257,6 +337,7 @@ $timer.Add_Tick({
 $win.Add_Loaded({ Set-ClickThrough $false; $timer.Start() })
 $win.Add_Closed({
     $timer.Stop()
+    Save-History
     if (-not $Shot) { @{ Left = $win.Left; Top = $win.Top } | ConvertTo-Json | Set-Content $posFile }
     $tray.Visible = $false; $tray.Dispose()
     [void]$worker.BeginStop($null, $null)

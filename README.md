@@ -46,8 +46,12 @@ Whispers and trade messages are translated too, and the overlay lets you notice 
 - 번역 언어 10개, 한국어가 아니면 화면은 영어 / 10 target languages, English UI for non-Korean
 - API 키·로그인·요금 없음 / No API key, login, or fee
 - 채널별 탭: 귓속말·분대·지역·클랜·거래 등 / Tabs per channel
+- 탭마다 최근 200건 보관, 마우스 휠로 지난 채팅 보기(위치 고정을 끈 상태) / 200 messages per tab, mouse wheel to scroll back (when not locked)
 - 워프레임 약어 사전 (`tyvm`, `wts`, `lf` …) / Warframe abbreviation glossary
 - 게임 위에 뜨는 반투명 창, 위치 고정(클릭 통과) / Always-on-top overlay with click-through lock
+
+- 귓속말·클랜 채팅은 다시 켜도 보이도록 이 PC의 `%LOCALAPPDATA%\Babylon\history.json`에 저장합니다. 트레이의 `저장된 채팅 기록 지우기`로 삭제합니다.
+  Whisper and clan messages are saved on your PC in that file; delete them from the tray menu.
 
 ## 안 될 때 / Troubleshooting
 

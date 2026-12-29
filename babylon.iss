@@ -2,7 +2,7 @@
 [Setup]
 AppId={{B7A1C9E2-5D34-4F6B-9C0E-2A8D71F4B610}
 AppName=Babylon
-AppVersion=0.0.6
+AppVersion=0.0.7
 DefaultDirName={autopf}\Babylon
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin

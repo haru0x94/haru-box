@@ -2,7 +2,7 @@
 [Setup]
 AppId={{B7A1C9E2-5D34-4F6B-9C0E-2A8D71F4B610}
 AppName=Babylon
-AppVersion=0.0.5
+AppVersion=0.0.6
 DefaultDirName={autopf}\Babylon
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -29,6 +29,7 @@ Type: files; Name: "{autoprograms}\바빌론.lnk"
 Source: "scan.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "overlay.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "glossary.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "VERSION"; DestDir: "{app}"; Flags: ignoreversion
 Source: "babylon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 

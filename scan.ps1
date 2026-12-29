@@ -1,5 +1,5 @@
 ﻿# 워프레임 메모리에서 수신 채팅(IRC PRIVMSG) 원문만 찾는다. 읽기 전용 (쓰기 권한 요청 안 함).
-param([switch]$Watch, [string]$Lang = 'ko')
+param([switch]$Watch, [string]$Lang = 'ko', [switch]$Status)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
@@ -136,7 +136,10 @@ function Get-Translation([string]$text) {
         $json = $wc.DownloadString($url) | ConvertFrom-Json
         if ($json[2] -eq $Lang) { return $null }   # 원문 언어가 이미 고른 언어
         return (($json[0] | ForEach-Object { $_[0] }) -join '')
-    } catch { return $(if ($Lang -eq 'ko') { '(번역 실패)' } else { '(translation failed)' }) }
+    } catch {
+        try { Add-Content (Join-Path $env:LOCALAPPDATA 'Babylon\error.log') "$(Get-Date -Format s) translate failed: $($_.Exception.Message)" -Encoding UTF8 } catch {}
+        return $(if ($Lang -eq 'ko') { '(번역 실패)' } else { '(translation failed)' })
+    }
 }
 
 $p = Get-Process Warframe.x64 | Select-Object -First 1
@@ -188,6 +191,7 @@ while (-not $p.HasExited) {
         if (-not $doneAt) {
             Show-Chat $full.Result $(if ($first) { '' } else { 'full' })
             $first = $false
+            if ($Status) { '#scan' }
             $doneAt = Get-Date
         } elseif (((Get-Date) - $doneAt).TotalSeconds -ge 2) {
             $full = [ChatScan]::StartScan($p.Id)

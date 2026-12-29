@@ -3,8 +3,32 @@ param([string]$Shot)   # 시험용: 지정하면 15초 뒤 오버레이를 PNG�
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
 
+# 문제를 알 수 있게 오류를 파일에 남긴다 (채팅 내용은 남기지 않음)
+$logDir = Join-Path $env:LOCALAPPDATA 'Babylon'
+[void](New-Item -ItemType Directory -Force $logDir)
+$logFile = Join-Path $logDir 'error.log'
+if ((Test-Path $logFile) -and (Get-Item $logFile).Length -gt 1MB) { Remove-Item $logFile }
+function Write-Log([string]$text) { try { Add-Content $logFile "$(Get-Date -Format s) $text" -Encoding UTF8 } catch {} }
+$savedLang = "$(Get-Content (Join-Path $logDir 'overlay-lang.txt') -TotalCount 1 -ErrorAction SilentlyContinue)".Trim()
+$uiKo = if ($savedLang) { $savedLang -eq 'ko' } else { 'ko' -in [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName, [Globalization.CultureInfo]::CurrentCulture.TwoLetterISOLanguageName }
+function Show-Box([string]$korean, [string]$english) {
+    if (-not $Shot) { [void][Windows.MessageBox]::Show($(if ($uiKo) { $korean } else { $english }), 'Babylon') }
+}
+trap {
+    Write-Log "fatal: $($_.Exception.Message) | $($_.ScriptStackTrace -replace '\r?\n', ' / ')"
+    Show-Box "실행하지 못했습니다.`n$($_.Exception.Message)`n`n오류 기록: $logFile" "Babylon could not start.`n$($_.Exception.Message)`n`nLog: $logFile"
+    exit 1
+}
+$versionFile = Join-Path $PSScriptRoot 'VERSION'
+$version = if (Test-Path $versionFile) { "$(Get-Content $versionFile -TotalCount 1)".Trim() } else { '?' }
+Write-Log "start version=$version windows=$([Environment]::OSVersion.Version) ps=$($PSVersionTable.PSVersion) ui=$([Globalization.CultureInfo]::CurrentUICulture.Name)"
+
 $mutex = New-Object Threading.Mutex($false, 'babylon-overlay')
-if (-not $mutex.WaitOne(0)) { exit }
+if (-not $mutex.WaitOne(0)) {
+    Write-Log 'already running'
+    Show-Box 'Babylon이 이미 실행 중입니다. 작업 표시줄 오른쪽의 탑 아이콘을 확인하세요.' 'Babylon is already running. Look for the tower icon in the system tray.'
+    exit
+}
 
 Add-Type -TypeDefinition @'
 using System;
@@ -124,7 +148,9 @@ $lock.CheckOnClick = $true
 $lock.Add_CheckedChanged({ Set-ClickThrough $lock.Checked })
 $quit = New-Object Windows.Forms.ToolStripMenuItem $(if ($ko) { '종료' } else { 'Exit' })
 $quit.Add_Click({ $win.Close() })
-[void]$menu.Items.Add($lock); [void]$menu.Items.Add($quit)
+$openLog = New-Object Windows.Forms.ToolStripMenuItem $(if ($ko) { '오류 로그 열기' } else { 'Open error log' })
+$openLog.Add_Click({ Start-Process notepad.exe "`"$logFile`"" })
+[void]$menu.Items.Add($lock); [void]$menu.Items.Add($openLog); [void]$menu.Items.Add($quit)
 $tray.ContextMenuStrip = $menu
 $tray.Visible = $true
 
@@ -182,7 +208,7 @@ foreach ($name in $tabNames) {
 Update-View
 
 $worker = [PowerShell]::Create()
-[void]$worker.AddCommand((Join-Path $PSScriptRoot 'scan.ps1')).AddParameter('Watch').AddParameter('Lang', $lang)
+[void]$worker.AddCommand((Join-Path $PSScriptRoot 'scan.ps1')).AddParameter('Watch').AddParameter('Lang', $lang).AddParameter('Status')
 $in = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
 $in.Complete()
 $out = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
@@ -193,10 +219,30 @@ $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(500)
 $timer.Add_Tick({
     $new = $out.ReadAll()
-    if ($new.Count) { foreach ($line in $new) { Add-Line "$line" }; Update-View }
-    if ($job.IsCompleted) {
+    if ($new.Count) {
+        $changed = $false
+        foreach ($line in $new) {
+            if ("$line" -eq '#scan') {
+                # 전체 검사가 한 번 끝날 때마다 온다. 이 시각이 바뀌면 정상 동작 중
+                $time = Get-Date -Format HH:mm:ss
+                $count = @($history | Where-Object { -not $_.Text.StartsWith('    ') }).Count
+                $status.Text = if ($ko) { "감시 중 · 마지막 검사 $time · 채팅 ${count}건" } else { "Watching · last scan $time · $count messages" }
+            }
+            else { Add-Line "$line"; $changed = $true }
+        }
+        if ($changed) { Update-View }
+    }
+    if ($job.IsCompleted -and -not $script:stopped) {
+        $script:stopped = $true
         $err = if ($worker.Streams.Error.Count) { $worker.Streams.Error[0].ToString() } elseif ($worker.InvocationStateInfo.Reason) { $worker.InvocationStateInfo.Reason.Message } else { '' }
-        $status.Text = if ($ko) { "감시 중지: 워프레임 실행 확인 후 다시 켜 주세요. $err" } else { "Stopped: make sure Warframe is running, then restart. $err" }
+        Write-Log "watch stopped: $err"
+        $hint = if (-not (Get-Process Warframe.x64 -ErrorAction SilentlyContinue)) {
+                    if ($ko) { '워프레임이 켜져 있지 않습니다. 게임을 켠 뒤 다시 실행하세요.' } else { 'Warframe is not running. Start the game, then run Babylon again.' } }
+                elseif ($err -match 'OpenProcess failed') {
+                    if ($ko) { '게임 메모리를 열 수 없습니다. Babylon을 관리자 권한으로 실행해 보세요.' } else { 'Cannot open the game process. Try running Babylon as administrator.' } }
+                else { if ($ko) { "오류로 멈췄습니다: $err" } else { "Stopped by an error: $err" } }
+        $status.Text = if ($ko) { "감시 중지 · $hint (트레이 > 오류 로그 열기)" } else { "Stopped · $hint (tray > Open error log)" }
+        $status.TextWrapping = 'Wrap'; $status.Foreground = [Windows.Media.Brushes]::Orange
     }
     if ($Shot -and ((Get-Date) - $started).TotalSeconds -ge 15) {
         $el = $win.Content

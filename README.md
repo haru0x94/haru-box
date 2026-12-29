@@ -44,6 +44,11 @@
 - 워프레임 약어 사전 (`tyvm`, `wts`, `lf` …) / Warframe abbreviation glossary
 - 게임 위에 뜨는 반투명 창, 위치 고정(클릭 통과) / Always-on-top overlay with click-through lock
 
+## 안 될 때 / Troubleshooting
+
+트레이의 탑 아이콘 > `오류 로그 열기`, 또는 `%LOCALAPPDATA%\Babylon\error.log` 내용을 알려 주세요(채팅 내용은 기록하지 않습니다).
+Right-click the tray icon > `Open error log`, or send `%LOCALAPPDATA%\Babylon\error.log` (chat text is not logged).
+
 ## 주의 / Warning
 
 - 게임 메모리를 **읽기만** 하고 바꾸지 않습니다. 그래도 약관 위반으로 보아 계정이 정지될 수 있으며, 책임은 사용자에게 있습니다.

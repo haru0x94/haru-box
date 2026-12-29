@@ -140,7 +140,7 @@ function Add-Line([string]$text) {
     if ($history.Count -gt 500) { $history.RemoveAt(0) }
 }
 
-foreach ($name in '전체', '분대', '지역', '클랜', '질문', '모집', '거래', '기타') {
+foreach ($name in '전체', '귓속말', '분대', '지역', '클랜', '질문', '모집', '거래', '기타') {
     $b = New-Object Windows.Controls.Border
     $b.Tag = $name; $b.Padding = '7,2,7,2'; $b.CornerRadius = 4; $b.Cursor = 'Hand'
     $label = New-Object Windows.Controls.TextBlock

@@ -22,7 +22,7 @@ public static class ChatScan {
     // 채팅이 발견된 작은 구간(최대 약 1MB). 빠른 스캔은 이 구간만 읽는다.
     static readonly ConcurrentDictionary<long, int> hot = new ConcurrentDictionary<long, int>();
     const int Window = 1 << 20;
-    static readonly byte[] Key = Encoding.ASCII.GetBytes(" PRIVMSG #");
+    static readonly byte[] Key = Encoding.ASCII.GetBytes(" PRIVMSG ");   // #채널(일반 채팅)과 닉네임(귓속말) 둘 다
 
     static IntPtr Open(int pid) {
         // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
@@ -118,23 +118,23 @@ $shown = New-Object 'System.Collections.Generic.HashSet[string]'
 
 function Show-Chat($lines, [string]$source) {
     foreach ($raw in $lines) {
-        # ":닉!계정@호스트 PRIVMSG #채널 :내용" -> "닉: 내용" (계정·호스트는 출력하지 않음)
-        if ($raw -match '([^\s:!]+)!\S* PRIVMSG #(\S+) :(.*)$') {
-            # 채널 이름 앞글자로 탭을 나눈다 (S=분대, H_=지역, C/A=클랜·동맹, Q_/R_/T_=질문·모집·거래)
-            $tab = switch -CaseSensitive -Regex ($Matches[2]) {
-                '^S[0-9a-f]+' { '분대'; break }
-                '^H_'         { '지역'; break }
-                '^[CA][0-9a-f]+' { '클랜'; break }
-                '^Q_'         { '질문'; break }
-                '^R_'         { '모집'; break }
-                '^T_'         { '거래'; break }
-                default       { '기타' }
+        # ":닉!계정@호스트 PRIVMSG 대상 :내용" -> "닉: 내용" (계정·호스트는 출력하지 않음)
+        if ($raw -match '([^\s:!]+)!\S* PRIVMSG (\S+) :(.*)$') {
+            # switch -Regex가 $Matches를 덮어쓰므로 먼저 옮겨 둔다
+            $nick = $Matches[1]; $target = $Matches[2]; $text = $Matches[3]
+            # 대상이 #채널이 아니면 귓속말. 채널은 이름 앞글자로 탭을 나눈다 (S=분대, H_=지역, C/A=클랜·동맹, Q_/R_/T_=질문·모집·거래)
+            $tab = switch -CaseSensitive -Regex ($target) {
+                '^[^#]'          { '귓속말'; break }
+                '^#S[0-9a-f]+'   { '분대'; break }
+                '^#H_'           { '지역'; break }
+                '^#[CA][0-9a-f]+' { '클랜'; break }
+                '^#Q_'           { '질문'; break }
+                '^#R_'           { '모집'; break }
+                '^#T_'           { '거래'; break }
+                default          { '기타' }
             }
-            # switch -Regex가 $Matches를 덮어쓰므로 다시 맞춘다
-            [void]($raw -match '([^\s:!]+)!\S* PRIVMSG #(\S+) :(.*)$')
-            $text = $Matches[3]
             # 닉네임 앞의 ` 와 뒤의 플랫폼 아이콘 글자(사용자 정의 영역)는 지운다
-            $msg = "[$tab] $($Matches[1] -replace '[`\uE000-\uF8FF]', ''): $text"
+            $msg = "[$tab] $($nick -replace '[`\uE000-\uF8FF]', ''): $text"
             if ($shown.Add($msg)) {
                 $msg
                 if ($source -in 'hot','full') { Add-Content $stats "$(Get-Date -Format s) $source hot-windows=$([ChatScan]::HotCount)" }

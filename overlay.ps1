@@ -18,12 +18,12 @@ public static class Win {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="바빌론" Width="520" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
+        Title="Babylon" Width="520" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False">
   <Border Background="#B0000000" CornerRadius="6" Padding="10">
     <StackPanel>
       <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="0,0,0,6"/>
-      <TextBlock x:Name="Status" Foreground="#AAAAAA" FontSize="12" Text="채팅 번역 대기 중 (끌어서 이동)"/>
+      <TextBlock x:Name="Status" Foreground="#AAAAAA" FontSize="12"/>
       <StackPanel x:Name="List"/>
     </StackPanel>
   </Border>
@@ -39,35 +39,52 @@ $languages = [ordered]@{ '한국어' = 'ko'; 'English' = 'en'; '日本語' = 'ja
 $dataDir = Join-Path $env:LOCALAPPDATA 'Babylon'
 [void](New-Item -ItemType Directory -Force $dataDir)
 $langFile = Join-Path $dataDir 'overlay-lang.txt'
-$lang = 'ko'
+$lang = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'ko') { 'ko' } else { 'en' }
 if (Test-Path $langFile) { $saved = "$(Get-Content $langFile -TotalCount 1)".Trim(); if ($saved -in $languages.Values) { $lang = $saved } }
 if (-not $Shot) {
     [xml]$pickXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="바빌론" Width="360" SizeToContent="Height" ResizeMode="NoResize"
+        Title="Babylon" Width="360" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" Topmost="True">
   <StackPanel Margin="16">
-    <TextBlock Text="어느 언어로 번역할까요?" Margin="0,0,0,8"/>
+    <TextBlock x:Name="Prompt" TextWrapping="Wrap" Margin="0,0,0,8"/>
     <ComboBox x:Name="Lang" FontSize="14"/>
     <Border BorderBrush="#C0392B" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,12,0,0">
-      <TextBlock TextWrapping="Wrap" FontSize="12">
-        <Run FontWeight="Bold" Foreground="#C0392B">주의 사항</Run><LineBreak/>
-        이 프로그램은 게임 메모리를 읽습니다. 게임 파일과 게임 메모리는 바꾸지 않습니다.<LineBreak/>
-        DE는 외부 프로그램을 쓰는 책임이 이용자 본인에게 있다고 밝히고 있습니다. 계정 제재 여부는 DE가 판단하며, 이 프로그램을 써도 제재받지 않는다고 보장하지 않습니다.<LineBreak/>
-        사용에 따른 책임은 전적으로 이용자 본인에게 있습니다.<LineBreak/>
-        채팅 내용(닉네임 제외)은 번역을 위해 Google로 전송됩니다.
-      </TextBlock>
+      <StackPanel>
+        <TextBlock x:Name="WarnTitle" FontSize="12" FontWeight="Bold" Foreground="#C0392B"/>
+        <TextBlock x:Name="WarnBody" TextWrapping="Wrap" FontSize="12"/>
+      </StackPanel>
     </Border>
-    <CheckBox x:Name="Agree" Content="위 내용을 읽었고 동의합니다" Margin="0,10,0,0"/>
-    <Button x:Name="Start" Content="시작" IsDefault="True" IsEnabled="False" Margin="0,12,0,0" Padding="0,5"/>
+    <CheckBox x:Name="Agree" Margin="0,10,0,0"/>
+    <Button x:Name="Start" IsDefault="True" IsEnabled="False" Margin="0,12,0,0" Padding="0,5"/>
   </StackPanel>
 </Window>
 '@
     $pick = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $pickXaml))
     $combo = $pick.FindName('Lang')
     foreach ($name in $languages.Keys) { [void]$combo.Items.Add($name) }
+    # 화면 문구: 번역 언어가 한국어면 한글, 그 외에는 영어
+    function Set-PickText {
+        $ko = $languages[[string]$combo.SelectedItem] -eq 'ko'
+        $pick.FindName('Prompt').Text = if ($ko) { '어느 언어로 번역할까요?' } else { 'Translate chat into which language?' }
+        $pick.FindName('WarnTitle').Text = if ($ko) { '주의 사항' } else { 'Warning' }
+        $pick.FindName('WarnBody').Text = if ($ko) { @(
+            '이 프로그램은 게임 메모리를 읽습니다. 게임 파일과 게임 메모리는 바꾸지 않습니다.'
+            'DE는 외부 프로그램을 쓰는 책임이 이용자 본인에게 있다고 밝히고 있습니다. 계정 제재 여부는 DE가 판단하며, 이 프로그램을 써도 제재받지 않는다고 보장하지 않습니다.'
+            '사용에 따른 책임은 전적으로 이용자 본인에게 있습니다.'
+            '채팅·귓속말 내용(닉네임 제외)은 번역을 위해 Google로 전송됩니다.') -join "`n" }
+        else { @(
+            'This program reads the game''s memory. It does not modify game files or game memory.'
+            'DE states that you use third-party software at your own risk. DE decides on account penalties, and there is no guarantee that using this program will not get you penalized.'
+            'You are solely responsible for using it.'
+            'Chat and whisper text (without nicknames) is sent to Google for translation.') -join "`n" }
+        $pick.FindName('Agree').Content = if ($ko) { '위 내용을 읽었고 동의합니다' } else { 'I have read and agree to the above' }
+        $pick.FindName('Start').Content = if ($ko) { '시작' } else { 'Start' }
+    }
+    $combo.Add_SelectionChanged({ Set-PickText })
     $combo.SelectedIndex = @($languages.Values).IndexOf($lang)
+    Set-PickText
     $pick.FindName('Start').Add_Click({ $pick.DialogResult = $true })
     $agree = $pick.FindName('Agree')
     $agree.Add_Click({ $pick.FindName('Start').IsEnabled = [bool]$agree.IsChecked })
@@ -78,6 +95,12 @@ if (-not $Shot) {
     Set-Content $langFile $lang -Encoding Ascii
 }
 
+# 탭 이름과 화면 문구. 탭 이름은 scan.ps1의 말머리와 같아야 한다
+$ko = $lang -eq 'ko'
+$tabNames = if ($ko) { '전체', '귓속말', '분대', '지역', '클랜', '질문', '모집', '거래', '기타' }
+            else { 'All', 'Whisper', 'Squad', 'Region', 'Clan', 'Q&A', 'Recruit', 'Trade', 'Other' }
+$allTab = $tabNames[0]; $otherTab = $tabNames[-1]
+$status.Text = if ($ko) { '채팅 번역 대기 중 (끌어서 이동)' } else { 'Waiting for chat (drag to move)' }
 $posFile = Join-Path $dataDir 'overlay-pos.json'
 $win.Left = 20; $win.Top = 200
 if (Test-Path $posFile) { $pos = Get-Content $posFile -Raw | ConvertFrom-Json; $win.Left = $pos.Left; $win.Top = $pos.Top }
@@ -94,20 +117,20 @@ function Set-ClickThrough([bool]$on) {
 $tray = New-Object Windows.Forms.NotifyIcon
 $iconFile = Join-Path $PSScriptRoot 'babylon.ico'
 $tray.Icon = if (Test-Path $iconFile) { New-Object Drawing.Icon $iconFile, 32, 32 } else { [Drawing.SystemIcons]::Information }
-$tray.Text = '바빌론'
+$tray.Text = 'Babylon'
 $menu = New-Object Windows.Forms.ContextMenuStrip
-$lock = New-Object Windows.Forms.ToolStripMenuItem '위치 고정 (클릭 통과)'
+$lock = New-Object Windows.Forms.ToolStripMenuItem $(if ($ko) { '위치 고정 (클릭 통과)' } else { 'Lock position (click-through)' })
 $lock.CheckOnClick = $true
 $lock.Add_CheckedChanged({ Set-ClickThrough $lock.Checked })
-$quit = New-Object Windows.Forms.ToolStripMenuItem '종료'
+$quit = New-Object Windows.Forms.ToolStripMenuItem $(if ($ko) { '종료' } else { 'Exit' })
 $quit.Add_Click({ $win.Close() })
 [void]$menu.Items.Add($lock); [void]$menu.Items.Add($quit)
 $tray.ContextMenuStrip = $menu
 $tray.Visible = $true
 
 $tabBar = $win.FindName('Tabs')
-$script:current = '전체'
-$script:lastTab = '기타'
+$script:current = $allTab
+$script:lastTab = $otherTab
 $history = New-Object 'System.Collections.Generic.List[object]'
 $unread = @{}
 
@@ -121,7 +144,7 @@ function New-Line([string]$text) {
 
 function Update-View {
     $list.Children.Clear()
-    $lines = @($history | Where-Object { $script:current -eq '전체' -or $_.Tab -eq $script:current })
+    $lines = @($history | Where-Object { $script:current -eq $allTab -or $_.Tab -eq $script:current })
     foreach ($item in ($lines | Select-Object -Last 12)) { [void]$list.Children.Add((New-Line $item.Text)) }
     foreach ($b in $tabBar.Children) {
         $name = [string]$b.Tag
@@ -134,13 +157,13 @@ function Update-View {
 function Add-Line([string]$text) {
     if ($text -match '^\[(.+?)\] ') {
         $script:lastTab = $Matches[1]
-        if ($script:current -ne '전체' -and $script:current -ne $script:lastTab) { $unread[$script:lastTab]++ }
+        if ($script:current -ne $allTab -and $script:current -ne $script:lastTab) { $unread[$script:lastTab]++ }
     }
     $history.Add([pscustomobject]@{ Tab = $script:lastTab; Text = $text })
     if ($history.Count -gt 500) { $history.RemoveAt(0) }
 }
 
-foreach ($name in '전체', '귓속말', '분대', '지역', '클랜', '질문', '모집', '거래', '기타') {
+foreach ($name in $tabNames) {
     $b = New-Object Windows.Controls.Border
     $b.Tag = $name; $b.Padding = '7,2,7,2'; $b.CornerRadius = 4; $b.Cursor = 'Hand'
     $label = New-Object Windows.Controls.TextBlock
@@ -150,7 +173,7 @@ foreach ($name in '전체', '귓속말', '분대', '지역', '클랜', '질문',
         param($sender, $e)
         $script:current = [string]$sender.Tag
         $unread.Remove($script:current)
-        if ($script:current -eq '전체') { $unread.Clear() }
+        if ($script:current -eq $allTab) { $unread.Clear() }
         Update-View
         $e.Handled = $true   # 창 끌기로 넘어가지 않게
     })
@@ -173,7 +196,7 @@ $timer.Add_Tick({
     if ($new.Count) { foreach ($line in $new) { Add-Line "$line" }; Update-View }
     if ($job.IsCompleted) {
         $err = if ($worker.Streams.Error.Count) { $worker.Streams.Error[0].ToString() } elseif ($worker.InvocationStateInfo.Reason) { $worker.InvocationStateInfo.Reason.Message } else { '' }
-        $status.Text = "감시 중지: 워프레임 실행 확인 후 다시 켜 주세요. $err"
+        $status.Text = if ($ko) { "감시 중지: 워프레임 실행 확인 후 다시 켜 주세요. $err" } else { "Stopped: make sure Warframe is running, then restart. $err" }
     }
     if ($Shot -and ((Get-Date) - $started).TotalSeconds -ge 15) {
         $el = $win.Content

@@ -2,11 +2,11 @@
 param([string]$Desktop = [Environment]::GetFolderPath('Desktop'))
 $ErrorActionPreference = 'Stop'
 Get-ChildItem $PSScriptRoot -File | Unblock-File
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Desktop '바빌론.lnk'))
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Desktop 'Babylon.lnk'))
 $s.TargetPath = 'powershell.exe'
 $s.Arguments = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'overlay.ps1')`""
 $s.WorkingDirectory = $PSScriptRoot
 $s.WindowStyle = 7
 $s.IconLocation = "$(Join-Path $PSScriptRoot 'babylon.ico'),0"
 $s.Save()
-Write-Host '바탕화면에 "바빌론" 바로가기를 만들었습니다.'
+Write-Host '바탕화면에 "Babylon" 바로가기를 만들었습니다.'

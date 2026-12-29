@@ -1,10 +1,29 @@
-﻿바빌론 - 워프레임 채팅 번역 오버레이
+﻿Babylon - Warframe chat translation overlay
+
+Install
+ 1. Run BabylonSetup.exe and follow the wizard (administrator rights required).
+    If "Windows protected your PC" appears, choose More info > Run anyway.
+ 2. Start Warframe, then run "Babylon" from the desktop or Start menu.
+ Uninstall: Windows Settings > Apps > Babylon.
+
+Use
+ - Pick the translation language at startup. The screen is in Korean for Korean, English otherwise.
+ - Drag the window to move it. Right-click the tray icon to lock the position or exit.
+ - If the window is hidden, set the game to Borderless Fullscreen.
+
+Good to know
+ - The program only reads game memory and never changes it. It may still be considered against the
+   terms of service and your account could be banned. Use at your own risk.
+ - Chat and whisper text (without nicknames) is sent to Google Translate.
+
+----------------------------------------------------------------
+바빌론 - 워프레임 채팅 번역 오버레이
 
 설치
  1. BabylonSetup.exe 를 실행하고 안내에 따라 설치합니다. (관리자 권한 필요)
     ("Windows의 PC 보호" 창이 뜨면 추가 정보 > 실행)
- 2. 워프레임을 켠 다음 바탕화면이나 시작 메뉴의 "바빌론"을 실행합니다.
- 제거: Windows 설정 > 앱에서 "바빌론"을 제거합니다.
+ 2. 워프레임을 켠 다음 바탕화면이나 시작 메뉴의 "Babylon"을 실행합니다.
+ 제거: Windows 설정 > 앱에서 "Babylon"을 제거합니다.
 
 사용
  - 실행할 때 번역할 언어를 고릅니다. 바꾸려면 종료 후 다시 실행합니다.

@@ -136,7 +136,7 @@ function Get-Translation([string]$text) {
         $json = $wc.DownloadString($url) | ConvertFrom-Json
         if ($json[2] -eq $Lang) { return $null }   # 원문 언어가 이미 고른 언어
         return (($json[0] | ForEach-Object { $_[0] }) -join '')
-    } catch { return '(번역 실패)' }
+    } catch { return $(if ($Lang -eq 'ko') { '(번역 실패)' } else { '(translation failed)' }) }
 }
 
 $p = Get-Process Warframe.x64 | Select-Object -First 1
@@ -159,6 +159,8 @@ function Show-Chat($lines, [string]$source) {
                 '^#T_'           { '거래'; break }
                 default          { '기타' }
             }
+            # 한국어가 아니면 말머리를 영어로 (overlay.ps1의 탭 이름과 같아야 한다)
+            if ($Lang -ne 'ko') { $tab = @{ '귓속말' = 'Whisper'; '분대' = 'Squad'; '지역' = 'Region'; '클랜' = 'Clan'; '질문' = 'Q&A'; '모집' = 'Recruit'; '거래' = 'Trade'; '기타' = 'Other' }[$tab] }
             # 닉네임 앞의 ` 와 뒤의 플랫폼 아이콘 글자(사용자 정의 영역)는 지운다
             $msg = "[$tab] $($nick -replace '[`\uE000-\uF8FF]', ''): $text"
             if ($shown.Add($msg)) {
@@ -173,7 +175,7 @@ function Show-Chat($lines, [string]$source) {
 
 if (-not $Watch) { Show-Chat ([ChatScan]::Scan($p.Id)) 'once'; return }
 
-Write-Host '채팅 감시 중 (끝내기: Ctrl+C)'
+Write-Host $(if ($Lang -eq 'ko') { '채팅 감시 중 (끝내기: Ctrl+C)' } else { 'Watching chat (Ctrl+C to stop)' })
 $dataDir = Join-Path $env:LOCALAPPDATA 'Babylon'
 [void](New-Item -ItemType Directory -Force $dataDir)
 $stats = Join-Path $dataDir 'scan-stats.log'   # 새 채팅을 어느 스캔이 먼저 찾았는지 (내용은 안 남김)

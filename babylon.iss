@@ -2,7 +2,7 @@
 [Setup]
 AppId={{B7A1C9E2-5D34-4F6B-9C0E-2A8D71F4B610}
 AppName=바빌론
-AppVersion=0.0.3
+AppVersion=0.0.4
 DefaultDirName={autopf}\Babylon
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -22,6 +22,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "scan.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "overlay.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "glossary.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "babylon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 

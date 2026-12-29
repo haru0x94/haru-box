@@ -99,9 +99,35 @@ public static class ChatScan {
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# 약어 사전: 함께 배포하는 glossary.txt 다음에 사용자 파일을 읽어 덮어쓴다
+function Read-Glossary([string[]]$paths) {
+    $map = @{}
+    foreach ($path in $paths) {
+        if (-not (Test-Path $path)) { continue }
+        foreach ($line in Get-Content $path -Encoding UTF8) {
+            $f = $line.Split('|')
+            if ($f.Count -eq 3 -and -not $line.StartsWith('#')) { $map[$f[0].Trim()] = @($f[1].Trim(), $f[2].Trim()) }
+        }
+    }
+    $map
+}
+$glossary = Read-Glossary (Join-Path $PSScriptRoot 'glossary.txt'), (Join-Path $env:LOCALAPPDATA 'Babylon\glossary.txt')
+
 # 한글·한자·가나·키릴 문자가 있거나 영문자가 3자 이상 이어지면 $Lang으로 번역. 이미 그 언어면 생략. 닉네임은 보내지 않고 내용만 보낸다.
+# 약어는 사전으로 먼저 푼다: 약어만 있는 말은 Google 없이 답하고, 섞인 말은 영어로 풀어서 보낸다.
 function Get-Translation([string]$text) {
     if ($Lang -eq 'ko' -and $text -match '[가-힣]') { return $null }
+    $word = "(?<![A-Za-z0-9'])[A-Za-z0-9]+(?![A-Za-z0-9'])"
+    $words = @([regex]::Matches($text, $word) | ForEach-Object { $_.Value })
+    $known = @($words | Where-Object { $glossary.ContainsKey($_) })
+    if ($known.Count) {
+        $onlyAbbr = $known.Count -eq $words.Count -and [regex]::Replace($text, $word, '') -notmatch '\p{L}'
+        if ($onlyAbbr -and $Lang -in 'ko', 'en') {
+            $i = [int]($Lang -eq 'ko')
+            return (($words | ForEach-Object { $glossary[$_][$i] }) -join ', ')
+        }
+        $text = [regex]::Replace($text, $word, [Text.RegularExpressions.MatchEvaluator]{ param($m) if ($glossary.ContainsKey($m.Value)) { $glossary[$m.Value][0] } else { $m.Value } })
+    }
     if ($text -notmatch '[가-힣\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff]|[A-Za-z]{3}') { return $null }
     try {
         $url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + $Lang + '&dt=t&q=' + [Uri]::EscapeDataString($text)

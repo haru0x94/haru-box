@@ -3,9 +3,13 @@
 **게임에서 `****`로만 보이는 중국어 채팅도 원문을 읽어 번역합니다.**
 **Translates Chinese chat that the game only shows as `****`.**
 
-| 게임 채팅 / In game | Babylon |
-|---|---|
-| ![게임에서는 별표로 보임](docs/ingame.png) | ![원문과 번역이 보임](docs/translated.png) |
+**게임 채팅 / In game**
+
+![게임에서는 별표로 보임](docs/ingame.png)
+
+**Babylon** — 원문과 번역 / original and translation
+
+![원문과 번역이 보임](docs/translated.png)
 
 귓속말과 거래 문의도 번역합니다. / Whispers and trade messages are translated too.
 

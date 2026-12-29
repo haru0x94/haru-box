@@ -2,3 +2,4 @@ scan-stats.log
 overlay-lang.txt
 overlay-pos.json
 *.zip
+*.exe

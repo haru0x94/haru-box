@@ -148,7 +148,9 @@ function Show-Chat($lines, [string]$source) {
 if (-not $Watch) { Show-Chat ([ChatScan]::Scan($p.Id)) 'once'; return }
 
 Write-Host '채팅 감시 중 (끝내기: Ctrl+C)'
-$stats = Join-Path $PSScriptRoot 'scan-stats.log'   # 새 채팅을 어느 스캔이 먼저 찾았는지 (내용은 안 남김)
+$dataDir = Join-Path $env:LOCALAPPDATA 'Babylon'
+[void](New-Item -ItemType Directory -Force $dataDir)
+$stats = Join-Path $dataDir 'scan-stats.log'   # 새 채팅을 어느 스캔이 먼저 찾았는지 (내용은 안 남김)
 $full = [ChatScan]::StartScan($p.Id)
 $doneAt = $null
 $first = $true

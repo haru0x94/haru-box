@@ -35,7 +35,10 @@ $status = $win.FindName('Status')
 
 # 번역 언어 고르기 (마지막 선택을 기억)
 $languages = [ordered]@{ '한국어' = 'ko'; 'English' = 'en'; '日本語' = 'ja'; '简体中文' = 'zh-CN'; '繁體中文' = 'zh-TW'; 'Русский' = 'ru'; 'Español' = 'es'; 'Português' = 'pt'; 'Deutsch' = 'de'; 'Français' = 'fr' }
-$langFile = Join-Path $PSScriptRoot 'overlay-lang.txt'
+# 설정은 사용자 폴더에 둔다 (Program Files에는 쓸 수 없다)
+$dataDir = Join-Path $env:LOCALAPPDATA 'Babylon'
+[void](New-Item -ItemType Directory -Force $dataDir)
+$langFile = Join-Path $dataDir 'overlay-lang.txt'
 $lang = 'ko'
 if (Test-Path $langFile) { $saved = "$(Get-Content $langFile -TotalCount 1)".Trim(); if ($saved -in $languages.Values) { $lang = $saved } }
 if (-not $Shot) {
@@ -75,7 +78,7 @@ if (-not $Shot) {
     Set-Content $langFile $lang -Encoding Ascii
 }
 
-$posFile = Join-Path $PSScriptRoot 'overlay-pos.json'
+$posFile = Join-Path $dataDir 'overlay-pos.json'
 $win.Left = 20; $win.Top = 200
 if (Test-Path $posFile) { $pos = Get-Content $posFile -Raw | ConvertFrom-Json; $win.Left = $pos.Left; $win.Top = $pos.Top }
 $win.Add_MouseLeftButtonDown({ $win.DragMove() })

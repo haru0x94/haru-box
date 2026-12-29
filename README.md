@@ -11,6 +11,17 @@
 
 ![원문과 번역이 보임](docs/translated.png)
 
+**영어 클라이언트에서 `*****`로 보이는 한국어도 읽을 수 있습니다.**
+**Korean chat that an English client shows as `*****` is readable too.**
+
+**게임 채팅 / In game (English client)**
+
+![영어 클라에서는 별표로 보임](docs/en-ingame.png)
+
+**Babylon**
+
+![한국어 원문이 보임](docs/en-translated.png)
+
 귓속말과 거래 문의도 번역합니다. / Whispers and trade messages are translated too.
 
 ![귓속말 번역 예시](docs/screenshot.png)

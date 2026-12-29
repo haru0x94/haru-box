@@ -1,0 +1,192 @@
+﻿# scan.ps1 -Watch 결과를 게임 위에 띄운다. 트레이 아이콘에서 위치 고정(클릭 통과)·종료.
+param([string]$Shot)   # 시험용: 지정하면 15초 뒤 오버레이를 PNG로 저장하고 종료
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
+
+$mutex = New-Object Threading.Mutex($false, 'babylon-overlay')
+if (-not $mutex.WaitOne(0)) { exit }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Win {
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
+}
+'@
+
+[xml]$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="바빌론" Width="520" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False">
+  <Border Background="#B0000000" CornerRadius="6" Padding="10">
+    <StackPanel>
+      <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="0,0,0,6"/>
+      <TextBlock x:Name="Status" Foreground="#AAAAAA" FontSize="12" Text="채팅 번역 대기 중 (끌어서 이동)"/>
+      <StackPanel x:Name="List"/>
+    </StackPanel>
+  </Border>
+</Window>
+'@
+$win = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
+$list = $win.FindName('List')
+$status = $win.FindName('Status')
+
+# 번역 언어 고르기 (마지막 선택을 기억)
+$languages = [ordered]@{ '한국어' = 'ko'; 'English' = 'en'; '日本語' = 'ja'; '简体中文' = 'zh-CN'; '繁體中文' = 'zh-TW'; 'Русский' = 'ru'; 'Español' = 'es'; 'Português' = 'pt'; 'Deutsch' = 'de'; 'Français' = 'fr' }
+$langFile = Join-Path $PSScriptRoot 'overlay-lang.txt'
+$lang = 'ko'
+if (Test-Path $langFile) { $saved = "$(Get-Content $langFile -TotalCount 1)".Trim(); if ($saved -in $languages.Values) { $lang = $saved } }
+if (-not $Shot) {
+    [xml]$pickXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="바빌론" Width="360" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Topmost="True">
+  <StackPanel Margin="16">
+    <TextBlock Text="어느 언어로 번역할까요?" Margin="0,0,0,8"/>
+    <ComboBox x:Name="Lang" FontSize="14"/>
+    <Border BorderBrush="#C0392B" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,12,0,0">
+      <TextBlock TextWrapping="Wrap" FontSize="12">
+        <Run FontWeight="Bold" Foreground="#C0392B">주의 사항</Run><LineBreak/>
+        이 프로그램은 게임 메모리를 읽습니다. 게임 파일과 게임 메모리는 바꾸지 않습니다.<LineBreak/>
+        DE는 외부 프로그램을 쓰는 책임이 이용자 본인에게 있다고 밝히고 있습니다. 계정 제재 여부는 DE가 판단하며, 이 프로그램을 써도 제재받지 않는다고 보장하지 않습니다.<LineBreak/>
+        사용에 따른 책임은 전적으로 이용자 본인에게 있습니다.<LineBreak/>
+        채팅 내용(닉네임 제외)은 번역을 위해 Google로 전송됩니다.
+      </TextBlock>
+    </Border>
+    <CheckBox x:Name="Agree" Content="위 내용을 읽었고 동의합니다" Margin="0,10,0,0"/>
+    <Button x:Name="Start" Content="시작" IsDefault="True" IsEnabled="False" Margin="0,12,0,0" Padding="0,5"/>
+  </StackPanel>
+</Window>
+'@
+    $pick = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $pickXaml))
+    $combo = $pick.FindName('Lang')
+    foreach ($name in $languages.Keys) { [void]$combo.Items.Add($name) }
+    $combo.SelectedIndex = @($languages.Values).IndexOf($lang)
+    $pick.FindName('Start').Add_Click({ $pick.DialogResult = $true })
+    $agree = $pick.FindName('Agree')
+    $agree.Add_Click({ $pick.FindName('Start').IsEnabled = [bool]$agree.IsChecked })
+    $iconFile = Join-Path $PSScriptRoot 'babylon.ico'
+    if (Test-Path $iconFile) { $pick.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$iconFile) }
+    if (-not $pick.ShowDialog()) { exit }
+    $lang = $languages[[string]$combo.SelectedItem]
+    Set-Content $langFile $lang -Encoding Ascii
+}
+
+$posFile = Join-Path $PSScriptRoot 'overlay-pos.json'
+$win.Left = 20; $win.Top = 200
+if (Test-Path $posFile) { $pos = Get-Content $posFile -Raw | ConvertFrom-Json; $win.Left = $pos.Left; $win.Top = $pos.Top }
+$win.Add_MouseLeftButtonDown({ $win.DragMove() })
+
+function Set-ClickThrough([bool]$on) {
+    $h = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
+    $style = [Win]::GetWindowLong($h, -20) -bor 0x80        # TOOLWINDOW
+    if ($on) { $style = $style -bor 0x08000020 }            # NOACTIVATE | TRANSPARENT
+    else { $style = $style -band (-bnot 0x08000020) }
+    [void][Win]::SetWindowLong($h, -20, $style)
+}
+
+$tray = New-Object Windows.Forms.NotifyIcon
+$iconFile = Join-Path $PSScriptRoot 'babylon.ico'
+$tray.Icon = if (Test-Path $iconFile) { New-Object Drawing.Icon $iconFile, 32, 32 } else { [Drawing.SystemIcons]::Information }
+$tray.Text = '바빌론'
+$menu = New-Object Windows.Forms.ContextMenuStrip
+$lock = New-Object Windows.Forms.ToolStripMenuItem '위치 고정 (클릭 통과)'
+$lock.CheckOnClick = $true
+$lock.Add_CheckedChanged({ Set-ClickThrough $lock.Checked })
+$quit = New-Object Windows.Forms.ToolStripMenuItem '종료'
+$quit.Add_Click({ $win.Close() })
+[void]$menu.Items.Add($lock); [void]$menu.Items.Add($quit)
+$tray.ContextMenuStrip = $menu
+$tray.Visible = $true
+
+$tabBar = $win.FindName('Tabs')
+$script:current = '전체'
+$script:lastTab = '기타'
+$history = New-Object 'System.Collections.Generic.List[object]'
+$unread = @{}
+
+function New-Line([string]$text) {
+    $t = New-Object Windows.Controls.TextBlock
+    $t.Text = $text; $t.TextWrapping = 'Wrap'; $t.FontSize = 15
+    if ($text.StartsWith('    ')) { $t.Foreground = [Windows.Media.Brushes]::Gold; $t.Margin = '0,0,0,4' }
+    else { $t.Foreground = [Windows.Media.Brushes]::White }
+    $t
+}
+
+function Update-View {
+    $list.Children.Clear()
+    $lines = @($history | Where-Object { $script:current -eq '전체' -or $_.Tab -eq $script:current })
+    foreach ($item in ($lines | Select-Object -Last 12)) { [void]$list.Children.Add((New-Line $item.Text)) }
+    foreach ($b in $tabBar.Children) {
+        $name = [string]$b.Tag
+        $b.Child.Text = if ($unread[$name]) { "$name ($($unread[$name]))" } else { $name }
+        $b.Background = if ($name -eq $script:current) { [Windows.Media.Brushes]::SteelBlue } else { [Windows.Media.Brushes]::Transparent }
+    }
+}
+
+# 번역 줄(들여쓰기)은 바로 앞 채팅의 탭에 붙는다
+function Add-Line([string]$text) {
+    if ($text -match '^\[(.+?)\] ') {
+        $script:lastTab = $Matches[1]
+        if ($script:current -ne '전체' -and $script:current -ne $script:lastTab) { $unread[$script:lastTab]++ }
+    }
+    $history.Add([pscustomobject]@{ Tab = $script:lastTab; Text = $text })
+    if ($history.Count -gt 500) { $history.RemoveAt(0) }
+}
+
+foreach ($name in '전체', '분대', '지역', '클랜', '질문', '모집', '거래', '기타') {
+    $b = New-Object Windows.Controls.Border
+    $b.Tag = $name; $b.Padding = '7,2,7,2'; $b.CornerRadius = 4; $b.Cursor = 'Hand'
+    $label = New-Object Windows.Controls.TextBlock
+    $label.Foreground = [Windows.Media.Brushes]::White; $label.FontSize = 13
+    $b.Child = $label
+    $b.Add_MouseLeftButtonDown({
+        param($sender, $e)
+        $script:current = [string]$sender.Tag
+        $unread.Remove($script:current)
+        if ($script:current -eq '전체') { $unread.Clear() }
+        Update-View
+        $e.Handled = $true   # 창 끌기로 넘어가지 않게
+    })
+    [void]$tabBar.Children.Add($b)
+}
+Update-View
+
+$worker = [PowerShell]::Create()
+[void]$worker.AddCommand((Join-Path $PSScriptRoot 'scan.ps1')).AddParameter('Watch').AddParameter('Lang', $lang)
+$in = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
+$in.Complete()
+$out = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
+$job = $worker.BeginInvoke($in, $out)
+
+$started = Get-Date
+$timer = New-Object Windows.Threading.DispatcherTimer
+$timer.Interval = [TimeSpan]::FromMilliseconds(500)
+$timer.Add_Tick({
+    $new = $out.ReadAll()
+    if ($new.Count) { foreach ($line in $new) { Add-Line "$line" }; Update-View }
+    if ($job.IsCompleted) {
+        $err = if ($worker.Streams.Error.Count) { $worker.Streams.Error[0].ToString() } elseif ($worker.InvocationStateInfo.Reason) { $worker.InvocationStateInfo.Reason.Message } else { '' }
+        $status.Text = "감시 중지: 워프레임 실행 확인 후 다시 켜 주세요. $err"
+    }
+    if ($Shot -and ((Get-Date) - $started).TotalSeconds -ge 15) {
+        $el = $win.Content
+        $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$el.ActualWidth), ([int]$el.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+        $bmp.Render($el)
+        $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
+        $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+        $fs = [IO.File]::Create($Shot); $enc.Save($fs); $fs.Close()
+        $win.Close()
+    }
+})
+$win.Add_Loaded({ Set-ClickThrough $false; $timer.Start() })
+$win.Add_Closed({
+    $timer.Stop()
+    if (-not $Shot) { @{ Left = $win.Left; Top = $win.Top } | ConvertTo-Json | Set-Content $posFile }
+    $tray.Visible = $false; $tray.Dispose()
+    [void]$worker.BeginStop($null, $null)
+})
+[void]$win.ShowDialog()
